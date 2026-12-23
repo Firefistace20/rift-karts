@@ -157,11 +157,31 @@ main{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env
 #fsBtn{padding:7px 9px}
 /* touch controls never sit on top of a menu, at any width */
 body:has(#overlay:not([hidden])) .mobile .joystick,body:has(#overlay:not([hidden])) .mobile .mobile-actions{visibility:hidden}
+/* v1.1 phones */
+.arrows{display:none;position:absolute;left:3%;bottom:8%;gap:12px;pointer-events:auto}
+.arrows button{width:clamp(72px,13vw,96px);aspect-ratio:1;border-radius:50%;font:400 30px "Lilita One",Impact,sans-serif;background:rgba(255,250,240,.88);touch-action:none;-webkit-user-select:none;user-select:none}
+.arrows button.held,.mobile-actions button.held{transform:translateY(3px) scale(.95);box-shadow:0 1px 0 var(--ink);background:var(--sun)}
+.arrow-mode .arrows{display:flex}.arrow-mode .joystick{display:none}
+.mobile button{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.rotate-tip{position:absolute;left:50%;top:44%;transform:translate(-50%,-50%);z-index:5;background:rgba(29,36,51,.88);color:#fff;font:800 14px Nunito,sans-serif;padding:10px 14px;border-radius:14px;pointer-events:none;text-align:center;max-width:80%}
+@media(max-width:700px){
+ header{gap:6px}.brand{font-size:20px;gap:5px}.status{display:none}
+ .actions{gap:5px;flex:none}.actions button{padding:5px 8px;font-size:16px;line-height:1;min-width:38px;min-height:36px}
+}
+@media(max-width:560px) and (orientation:portrait){
+ .mobile{height:150px}
+ .arrows{left:12px;bottom:50%;transform:translateY(50%)}.mobile-actions{right:12px;bottom:50%;transform:translateY(50%);gap:10px}
+ .arrows button{width:74px}.mobile-actions button{width:74px}
+ /* with a menu open there are no controls to show, so the menu gets the whole screen */
+ body:has(#overlay:not([hidden])) .mobile{display:none}
+ body:has(#overlay:not([hidden])) #stage{aspect-ratio:auto;height:calc(100dvh - 92px)}
+}
+@media(pointer:coarse){.tutor{top:52px;left:50%;right:auto;bottom:auto;transform:translateX(-50%);max-width:86%;padding:4px 10px;border-radius:20px;font-size:12px}.tutor b,.tutor div:not(.cur){display:none}.tutor div.cur{margin:0;white-space:nowrap}}
 </style></head><body>
 <main>
 <header><div class="brand">RIFT KARTS <span class="lvl" id="lvlBadge"><b>LV <span id="lvlNum">1</span></b><i><em id="lvlFill"></em></i></span><span class="status" id="status">FREE-FOR-ALL</span></div><div class="actions"><button id="camera">Tactical cam</button><button id="sound">Sound on</button><button id="pause">Pause</button><button id="restart">Restart</button><button id="fsBtn" aria-label="Full screen" hidden>⛶</button><button id="settingsBtn" aria-label="Settings">⚙️</button></div></header>
 <div id="stage"><canvas id="view" width="960" height="540"></canvas><canvas id="hud" width="960" height="540" aria-label="Rift Karts battle arena"></canvas>
-<div id="tutor" class="tutor" hidden></div><div id="overlay"><div class="modal"><div class="eyebrow" id="eyebrow"></div><h1 class="hero" id="hero"></h1><p class="sub" id="sub"></p>
+<div id="tutor" class="tutor" hidden></div><div id="rotateTip" class="rotate-tip" hidden>🔄 Turn your phone sideways for a bigger view</div><div id="overlay"><div class="modal"><div class="eyebrow" id="eyebrow"></div><h1 class="hero" id="hero"></h1><p class="sub" id="sub"></p>
 <div class="menu-panel" id="mapPanel">
 <div class="tabs" id="menuTabs"><button data-tab="play" class="on">🏁 Play</button><button data-tab="garage">🚗 Garage</button><button data-tab="daily">📅 Daily<i id="dailyDot" hidden></i></button><button data-tab="book">⚗️ Fusions</button></div>
 <div class="pane" data-pane="play"><div class="pick-label">Mode</div><div class="mode-pick" id="modePick"><button data-mode="battle" class="on">⚔️ Battle<small>Most points wins</small></button><button data-mode="bomb">💣 Bomb Tag<small>Last kart standing</small></button></div>
@@ -179,9 +199,9 @@ body:has(#overlay:not([hidden])) .mobile .joystick,body:has(#overlay:not([hidden
 <div id="giftModal" class="popup" hidden><div class="popup-card"><div class="popup-title">🎁 Daily gift</div><div id="giftBody"></div><button id="giftClaim" class="primary">CLAIM</button><button id="giftLater" class="secondary">Later</button></div></div>
 <div id="settingsModal" class="popup" hidden><div class="popup-card"><div class="popup-title">⚙️ Settings</div>
 <label class="set-row">🎵 Music<input type="range" id="setMusic" min="0" max="100"></label><label class="set-row">🔊 Sound effects<input type="range" id="setSfx" min="0" max="100"></label>
-<label class="set-row">📱 Low graphics (faster on old phones)<input type="checkbox" id="setLow"></label><label class="set-row">📳 Screen shake<input type="checkbox" id="setShake"></label>
+<label class="set-row">📱 Low graphics (faster on old phones)<input type="checkbox" id="setLow"></label><label class="set-row">📳 Screen shake<input type="checkbox" id="setShake"></label><label class="set-row">🎮 Phone controls<select id="setControls" style="width:46%"><option value="arrows">◀ ▶ Arrows (auto-drive)</option><option value="stick">Joystick</option></select></label>
 <button id="settingsClose" class="primary">DONE</button><button id="setQuit" class="secondary" hidden>🏠 Quit to main menu</button></div></div>
-<div class="mobile"><div class="joystick" id="joystick" aria-label="Steering joystick"><div class="stick" id="stick"></div></div><div class="mobile-actions"><button id="fire">FIRE</button><button id="boost">BOOST</button></div></div>
+<div class="mobile"><div class="arrows" id="arrows"><button id="leftBtn" aria-label="Steer left">◀</button><button id="rightBtn" aria-label="Steer right">▶</button></div><div class="joystick" id="joystick" aria-label="Steering joystick"><div class="stick" id="stick"></div></div><div class="mobile-actions"><button id="fire">FIRE</button><button id="boost">BOOST</button></div></div>
 <div class="foot"><span id="footMode">Offline practice · 5 AI rivals · 2-minute rounds</span><span>3D art &amp; sounds: Kenney.nl (CC0) · V camera · M mute · Esc pause</span></div>
 </main>
 <script>/* three.js (MIT) */
@@ -6252,6 +6272,30 @@ const _show10b=show;show=function(mode){_show10b(mode);$('homeBtn').hidden=!(mod
 (()=>{const fs=$('fsBtn'),touch=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches,can=document.fullscreenEnabled||document.webkitFullscreenEnabled;fs.hidden=!(touch&&can);
  fs.addEventListener('click',async()=>{try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else{await (document.documentElement.requestFullscreen||document.documentElement.webkitRequestFullscreen).call(document.documentElement);try{await screen.orientation.lock('landscape')}catch(_){}}}catch(_){}setTimeout(resize,300)})})();
 sim.matchLen=profile.matchLen;sim.reset();renderLens();
+// ---- v1.1 phones: arrow steering (auto-drive), compact icon header, rotate tip ----
+// Arrow mode: the kart drives forward by itself, ◀ ▶ steer, both arrows together = reverse.
+SET.controls=SET.controls==='stick'?'stick':'arrows';
+const TOUCH_UI=typeof matchMedia==='function'&&matchMedia('(pointer:coarse)').matches,SMALL_UI=typeof matchMedia==='function'?matchMedia('(max-width:700px)'):{matches:false};
+const arrowsHeld={left:new Set(),right:new Set()};
+function applyControls(){document.body.classList.toggle('arrow-mode',SET.controls==='arrows');const s=$('setControls');if(s)s.value=SET.controls;
+ const hint=document.querySelector('.hint-mobile');if(hint)hint.textContent=SET.controls==='arrows'?'Kart drives itself · tap ◀ ▶ to steer · both arrows = reverse · FIRE to shoot · hold BOOST in turns to drift':'Drag the stick to drive · drive into ? boxes · tap FIRE · hold BOOST in turns to drift';
+ TUT[0].t=TOUCH_UI?(SET.controls==='arrows'?'Tap ◀ ▶ to steer':'Drag the stick to drive'):TUT[0].t}
+for(const [id,side] of [['leftBtn','left'],['rightBtn','right']]){const el=$(id);
+ const down=e=>{e.preventDefault();unlock();arrowsHeld[side].add(e.pointerId);el.classList.add('held');try{el.setPointerCapture(e.pointerId)}catch(_){}};
+ const up=e=>{arrowsHeld[side].delete(e.pointerId);if(!arrowsHeld[side].size)el.classList.remove('held')};
+ el.addEventListener('pointerdown',down);for(const ev of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,up);el.addEventListener('contextmenu',e=>e.preventDefault())}
+function arrowsTick(){if(SET.controls!=='arrows'||!TOUCH_UI&&!SMALL_UI.matches)return;const L=arrowsHeld.left.size>0,R=arrowsHeld.right.size>0,live=sim.mode==='play'&&!paused&&countdown<=0&&!(sim.player&&sim.player.dead);
+ if(!live){if(!L&&!R)touch.steer=0;return}
+ if(L&&R){touch.throttle=-1;touch.steer=0}else{touch.throttle=1;touch.steer=L?-1:R?1:0}}
+const _clearInput11=clearInput;clearInput=function(){_clearInput11();arrowsHeld.left.clear();arrowsHeld.right.clear();$('leftBtn').classList.remove('held');$('rightBtn').classList.remove('held')};
+$('setControls').addEventListener('change',e=>{SET.controls=e.target.value;saveProfile();applyControls()});
+// compact header: icons instead of words on small screens
+const _status11=status;status=function(){_status11();if(!SMALL_UI.matches)return;write('camera',wide?'🎥':'🗺️');write('sound',muted?'🔇':'🔊');write('pause',paused?'▶️':'⏸️')};
+// a one-time tip in portrait: sideways gives a much bigger view
+let rotateTipShown=false;
+function rotateTip(){if(rotateTipShown||!TOUCH_UI||sim.mode!=='play'||!matchMedia('(orientation:portrait)').matches)return;rotateTipShown=true;const t=$('rotateTip');t.hidden=false;setTimeout(()=>{t.hidden=true},4200)}
+const _gameHooks11=gameHooks;gameHooks=function(){_gameHooks11();arrowsTick();rotateTip()};
+applyControls();status();
 
 show('ready');resize();requestAnimationFrame(tick);showInvite();
 </script></body></html>

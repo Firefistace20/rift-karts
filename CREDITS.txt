@@ -1,0 +1,22 @@
+Rift Karts v1.0 - credits and licences
+
+3D models, textures and sound effects
+  Kenney (www.kenney.nl) - Starter Kit Racing, Starter Kit Basic Scene, Starter Kit FPS
+  Licence: CC0 1.0 (public domain). Credit is not required but is given here.
+  Skid sound in Starter Kit Racing: Landeplage, CC0.
+
+3D engine
+  three.js (https://threejs.org) - MIT licence, Copyright 2010-2025 three.js authors.
+
+Online play
+  PeerJS (https://peerjs.com) - MIT licence. Uses the free PeerJS cloud to connect browsers.
+
+Fonts
+  Lilita One - Juan Montoreano, SIL Open Font License 1.1
+  Nunito - Vernon Adams and contributors, SIL Open Font License 1.1
+  (bundled from @fontsource)
+
+Music: generated live in the game by its own code (no audio files).
+
+Game code, design and UI: Rohit.
+No third-party art was copied from other games or websites.

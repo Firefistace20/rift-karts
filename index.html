@@ -241,7 +241,7 @@ body:has(#overlay:not([hidden])) .mobile .joystick,body:has(#overlay:not([hidden
 <div id="giftModal" class="popup" hidden><div class="popup-card"><div class="popup-title">🎁 Daily gift</div><div id="giftBody"></div><button id="giftClaim" class="primary">CLAIM</button><button id="giftLater" class="secondary">Later</button></div></div>
 <div id="settingsModal" class="popup" hidden><div class="popup-card"><div class="popup-title">⚙️ Settings</div>
 <label class="set-row">🎵 Music<input type="range" id="setMusic" min="0" max="100"></label><label class="set-row">🔊 Sound effects<input type="range" id="setSfx" min="0" max="100"></label>
-<label class="set-row">📱 Low graphics (faster on old phones)<input type="checkbox" id="setLow"></label><label class="set-row">📳 Screen shake<input type="checkbox" id="setShake"></label><label class="set-row">🎮 Phone controls<select id="setControls" style="width:46%"><option value="arrows">◀ ▶ Arrows (auto-drive)</option><option value="stick">Joystick</option></select></label>
+<label class="set-row">📱 Graphics<select id="setGfx" style="width:46%"><option value="auto">Auto (recommended)</option><option value="high">High (PC)</option><option value="balanced">Balanced (phones)</option><option value="low">Low (old phones)</option></select></label><input type="checkbox" id="setLow" hidden><label class="set-row">📳 Screen shake<input type="checkbox" id="setShake"></label><label class="set-row">🎮 Phone controls<select id="setControls" style="width:46%"><option value="arrows">◀ ▶ Arrows (auto-drive)</option><option value="stick">Joystick</option></select></label>
 <button id="settingsClose" class="primary">DONE</button><button id="setQuit" class="secondary" hidden>🏠 Quit to main menu</button></div></div>
 <div class="mobile"><div class="arrows" id="arrows"><button id="leftBtn" aria-label="Steer left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4 L6 12 L16 20 Z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg></button><button id="rightBtn" aria-label="Steer right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4 L18 12 L8 20 Z" fill="currentColor" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg></button></div><div class="joystick" id="joystick" aria-label="Steering joystick"><div class="stick" id="stick"></div></div><div class="mobile-actions"><button id="fire">FIRE</button><button id="boost">BOOST</button></div></div>
 <div class="foot"><span id="footMode">Offline practice · 5 AI rivals · 2-minute rounds</span><span>3D art &amp; sounds: Kenney.nl (CC0) · V camera · M mute · Esc pause</span></div>
@@ -5851,6 +5851,44 @@ Object.assign(ThreeRenderer.prototype,{
 // reflections add light, so the fill light comes down a little to keep colours rich instead of washed out
 {const _themeLights10=ThreeRenderer.prototype.themeLights;ThreeRenderer.prototype.themeLights=function(th){_themeLights10.call(this,th);if(this.scene.environment)this.hemi.intensity*=.72}}
 
+// ---- v1.3 graphics tiers: phones get cheap materials, blob shadows and no point light ----
+// High: PBR materials, real shadows, explosion light (desktop). Balanced: Lambert materials (far cheaper per
+// pixel), no shadow pass (about half the draw calls), soft blob under each kart. Low: also lower resolution and
+// no scenery outside the arena. Auto picks Balanced on touch devices and steps down when frames run slow.
+const GFX={high:{shadows:true,lambert:false,light:true,res:1,decor:true},balanced:{shadows:false,lambert:true,light:false,res:.85,decor:true},low:{shadows:false,lambert:true,light:false,res:.7,decor:false}};
+const _LM=new WeakMap();
+function toLambert(m){if(!m||!m.isMeshStandardMaterial)return m;let l=_LM.get(m);if(l)return l;
+ l=new THREE.MeshLambertMaterial({color:m.color,map:m.map,emissive:m.emissive,emissiveMap:m.emissiveMap,emissiveIntensity:m.emissiveIntensity,transparent:m.transparent,opacity:m.opacity,side:m.side,alphaTest:m.alphaTest,vertexColors:m.vertexColors,flatShading:m.flatShading,depthWrite:m.depthWrite});
+ l.userData={...m.userData};l.name=m.name;_LM.set(m,l);return l}
+function lambertizeTree(root){root.traverse(o=>{if((o.isMesh||o.isInstancedMesh)&&o.material)o.material=Array.isArray(o.material)?o.material.map(toLambert):toLambert(o.material)})}
+{
+ const P=ThreeRenderer.prototype;
+ P.gfx=function(){return GFX[this.tier||'high']};
+ P.setTier=function(t){if(!GFX[t]||this.tier===t)return;this.tier=t;const G=GFX[t];this.lowQ=t!=='high';this.qualityScale=G.res;this.gl.shadowMap.enabled=G.shadows;this.sun.castShadow=G.shadows;if(this.flash)this.flash.visible=G.light;
+  if(G.lambert){lambertizeTree(this.scene)}this.mapId=null;for(const s of this.karts||[])s.bodyIdx=-1;this.cam=null;this.needResize=true;this.scene.traverse(o=>{if(o.material&&!Array.isArray(o.material))o.material.needsUpdate=true})};
+ P.setQuality=function(low){this.setTier(low?'low':'high')};
+ const _cloneModel=P.cloneModel;P.cloneModel=function(key){const c=_cloneModel.call(this,key);if(this.gfx().lambert)lambertizeTree(c);return c};
+ const _inst=P.inst;P.inst=function(key,mats,cast=true,tint=null){const before=this.world.children.length;_inst.call(this,key,mats,cast&&this.gfx().shadows,tint);if(this.gfx().lambert)for(let i=before;i<this.world.children.length;i++)lambertizeTree(this.world.children[i])};
+ const _take=P.take;P.take=function(kind,make){const p=this.pool[kind],n=p.length,o=_take.call(this,kind,make);if(p.length>n&&this.gfx().lambert)lambertizeTree(o);return o};
+ const _build=P.buildArena;P.buildArena=function(sim){_build.call(this,sim);const G=this.gfx();if(G.lambert){lambertizeTree(this.world);lambertizeTree(this.dyn)}
+  if(!G.shadows)this.scene.traverse(o=>{if(o.isMesh||o.isInstancedMesh)o.castShadow=false});
+  // Low: hide scenery that sits wholly outside the arena (forest tiles, tents, far rocks, clouds)
+  if(!G.decor){const m=new THREE.Matrix4(),v=new THREE.Vector3();for(const o of this.world.children){if(!o.isInstancedMesh)continue;let inside=false;for(let i=0;i<o.count&&!inside;i++){o.getMatrixAt(i,m);v.setFromMatrixPosition(m);if(Math.abs(v.x)<44&&Math.abs(v.z)<40)inside=true}if(!inside)o.visible=false}}};
+ const _setKartBody=P.setKartBody;P.setKartBody=function(slot,idx){const was=slot.bodyIdx;_setKartBody.call(this,slot,idx);if(was!==slot.bodyIdx&&this.gfx().lambert){for(const k of ['hammer','weapon','bubble'])if(slot[k])lambertizeTree(slot[k])}};
+ for(const name of ['makeHat','makeCrown','makeBomb']){const f=P[name];P[name]=function(...a){const g=f.apply(this,a);if(this.gfx().lambert)lambertizeTree(g);if(!this.gfx().shadows)g.traverse(o=>{o.castShadow=false});return g}}
+ // soft round shadow under each kart when real shadows are off
+ P.blobFor=function(S){if(!S.blob){if(!this.blobTex)this.blobTex=canvasTex(64,64,(c,w,h)=>{const g=c.createRadialGradient(w/2,h/2,2,w/2,h/2,w/2);g.addColorStop(0,'rgba(0,0,0,.55)');g.addColorStop(.6,'rgba(0,0,0,.28)');g.addColorStop(1,'rgba(0,0,0,0)');c.fillStyle=g;c.fillRect(0,0,w,h)});
+  const pl=new THREE.PlaneGeometry(2.3,3.1);pl.rotateX(-Math.PI/2);S.blob=new THREE.Mesh(pl,new THREE.MeshBasicMaterial({map:this.blobTex,transparent:true,depthWrite:false}));S.blob.renderOrder=1;this.dyn.add(S.blob)}return S.blob};
+ const _updateKart=P.updateKart;P.updateKart=function(sim,k,S,dt,t){_updateKart.call(this,sim,k,S,dt,t);
+  if(this.gl.shadowMap.enabled){if(S.blob)S.blob.visible=false;return}const b=this.blobFor(S),r=S.root;b.visible=r.visible&&!k.out&&!(k.dead&&k.dead>1.0);if(!b.visible)return;
+  const y=Math.max(0,r.position.y);b.position.set(r.position.x,.05,r.position.z);b.rotation.y=k.a;const s=1/(1+y*.22);b.scale.set(s,1,s);b.material.opacity=Math.max(.15,s)};
+ // auto quality: first fewer pixels, then a cheaper tier (only in Auto mode)
+ P.trackPerf=function(dt){if(!this.perf)return;const ms=dt*1000;if(ms<=0||ms>120)return;const Q=this.perf;Q.ema=Q.ema*.94+ms*.06;Q.t+=dt;if(Q.t<1.6)return;Q.t=0;
+  let next=Q.auto;if(Q.ema>23&&Q.auto>.7)next=Math.max(.7,Q.auto-.1);else if(Q.ema<17.5&&Q.auto<1)next=Math.min(1,Q.auto+.05);
+  if(next!==Q.auto){Q.auto=next;this.autoScale=next;this.needResize=true}
+  if(this.autoTier&&Q.auto<=.7&&Q.ema>23){Q.slow=(Q.slow||0)+1;if(Q.slow>=2){Q.slow=0;const order=['high','balanced','low'],i=order.indexOf(this.tier);if(i<2){this.setTier(order[i+1]);Q.auto=1;this.autoScale=1;this.onTierChange&&this.onTierChange(this.tier)}}}else Q.slow=0};
+}
+
 'use strict';
 let feedbackIndex=null,room=null,netBusy=false,netNext=0,netInFlight=false,netError=0,netTargets=null,netEpoch=0,netMessage='';
 const ONLINE=true; // rooms are hosted in the creator's browser (net08.js)
@@ -5922,7 +5960,7 @@ function powerSound(e){if(!['arc','reflect'].includes(e.kind)||e.id!==sim.localI
  if(!audio||muted)return;for(let n=0;n<3;n++){let t=audio.currentTime+n*.055,o=audio.createOscillator(),g=audio.createGain();o.type=arc?'sawtooth':'sine';o.frequency.setValueAtTime(arc?940+n*210:340,t);o.frequency.exponentialRampToValueAtTime(arc?92:1340,t+.16);g.gain.setValueAtTime(.029,t);g.gain.exponentialRampToValueAtTime(.0001,t+.19);o.connect(g);g.connect(audio.destination);o.start(t);o.stop(t+.2)}}
 function resize(){let box=frame.getBoundingClientRect();if(box.width<5||box.height<5)return;let dpr=Math.min(devicePixelRatio||1,1.5)*(renderer.qualityScale||1)*(renderer.autoScale||1),cap=Math.min(dpr,(renderer.fallback?800:1550)/box.width,(renderer.fallback?800:1550)/box.height);renderer.compact=box.width<720;renderer.resize(Math.max(200,Math.round(box.width*cap)),Math.max(150,Math.round(box.height*cap)));renderer.cam=null;dirty=true;renderer.draw(sim,0,wide)}
 window.addEventListener('resize',resize);if(typeof ResizeObserver!=='undefined')new ResizeObserver(resize).observe(frame);
-function tick(now){let dt=Math.min(.15,Math.max(0,(now-last)/1000));last=now;renderDt+=dt;if(NET.server)NET.server.tick();gameHooks();if(room){pollRoom(now);smoothNetwork(dt)}if(renderer.ready&&!wasReady){wasReady=true;if(overlayMode==='ready')show('ready')}let playing=!paused&&sim.mode==='play';if(playing&&!room&&countdown>0){let before=Math.ceil(countdown-.8);countdown=Math.max(0,countdown-dt);let after=Math.ceil(countdown-.8);if(after!==before)beep(after>0?'count':'go')}renderer.countdown=countdown;if(playing&&!room&&countdown<=0){if(sim.slowmo>0){sim.slowmo-=dt;acc+=dt*.3}else acc+=dt;let u=input();while(acc>=DT){sim.step(DT,u);acc-=DT}for(let ev of sim.events){powerSound(ev);eventSound(ev);if(['fire','hit','ko','pickup','bump','gate','jump','shield','respawn','explosion','ghost','hole','hammerUp'].includes(ev.kind)&&(ev.id===undefined||ev.id===0)){let volume=ev.x===undefined?1:Math.max(.08,1-dist(sim.player,ev)/32);if(volume>.1)beep(ev.kind,volume)}}sim.events.length=0;if(sim.mode==='ended')show('ended')}
+function tick(now){if(now-(tick.last||0)<15.2){requestAnimationFrame(tick);return}tick.last=now;let dt=Math.min(.15,Math.max(0,(now-last)/1000));last=now;renderDt+=dt;if(NET.server)NET.server.tick();gameHooks();if(room){pollRoom(now);smoothNetwork(dt)}if(renderer.ready&&!wasReady){wasReady=true;if(overlayMode==='ready')show('ready')}let playing=!paused&&sim.mode==='play';if(playing&&!room&&countdown>0){let before=Math.ceil(countdown-.8);countdown=Math.max(0,countdown-dt);let after=Math.ceil(countdown-.8);if(after!==before)beep(after>0?'count':'go')}renderer.countdown=countdown;if(playing&&!room&&countdown<=0){if(sim.slowmo>0){sim.slowmo-=dt;acc+=dt*.3}else acc+=dt;let u=input();while(acc>=DT){sim.step(DT,u);acc-=DT}for(let ev of sim.events){powerSound(ev);eventSound(ev);if(['fire','hit','ko','pickup','bump','gate','jump','shield','respawn','explosion','ghost','hole','hammerUp'].includes(ev.kind)&&(ev.id===undefined||ev.id===0)){let volume=ev.x===undefined?1:Math.max(.08,1-dist(sim.player,ev)/32);if(volume>.1)beep(ev.kind,volume)}}sim.events.length=0;if(sim.mode==='ended')show('ended')}
  if((dirty||playing||room||sim.mode==='ready'||!renderer.ready)&&now-lastPaint>=(renderer.fallback?50:0)){renderer.draw(sim,Math.min(.15,renderDt),wide);renderDt=0;lastPaint=now;dirty=false}
  if(now-lastHUD>=100){status();updateEngine();lastHUD=now}requestAnimationFrame(tick)}
 
@@ -6350,6 +6388,14 @@ LAND12.addEventListener?LAND12.addEventListener('change',()=>{setTouchUI();setTi
 const _show12=show;show=function(mode){_show12(mode);$('iosTip').style.display=mode==='ready'?'':'none'};
 const _status12=status;status=function(){_status12();if(SMALL_UI.matches||TOUCH_UI){write('camera',wide?'🎥':'🗺️');write('sound',muted?'🔇':'🔊');write('pause',paused?'▶':'⏸')}};
 status();
+// ---- v1.3 client: graphics setting, 60 fps cap ----
+SET.gfx=['auto','high','balanced','low'].includes(SET.gfx)?SET.gfx:(SET.low?'low':'auto');
+function applyGfx(){const t=SET.gfx==='auto'?(TOUCH_UI?'balanced':'high'):SET.gfx;renderer.autoTier=SET.gfx==='auto';if(renderer.setTier){renderer.setTier(t);resize()}const s=$('setGfx');if(s)s.value=SET.gfx;SET.low=t==='low'}
+renderer.onTierChange=t=>{dirty=true};
+$('setGfx').addEventListener('change',e=>{SET.gfx=e.target.value;saveProfile();applyGfx()});
+// the old checkbox stays in the page (hidden) for older code paths; the select is the real control
+applySettings=function(){MUSIC.setVol(muted?0:SET.music);renderer.reduceMotion=!SET.shake||(typeof matchMedia==='function'&&matchMedia('(prefers-reduced-motion: reduce)').matches)};
+applyGfx();
 
 show('ready');resize();requestAnimationFrame(tick);showInvite();
 </script></body></html>
